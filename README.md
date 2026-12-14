@@ -2,7 +2,7 @@
 
 A dependency-free, retro-futuristic **Neon Snake** arcade game powered by a **CPython engine running natively in the browser via Pyodide (WebAssembly)** and rendered on an **HTML5 `<canvas>`**.
 
-![Neon Snake Gameplay](assets/gameplay.png)
+![Neon Snake Gameplay](C:\Users\leong\Downloads\Gemini_Generated_Image (1).jpeg)
 
 ---
 
