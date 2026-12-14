@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEON SNAKE // Python + HTML5 Canvas</title>
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+  <style>
+    :root {
+      --bg-void: #05070d;
+      --bg-panel: #0b0f1d;
+      --neon-cyan: #00f5d4;
+      --neon-green: #39ff14;
+      --neon-yellow: #fee440;
+      --neon-red: #ff2a6d;
+      --neon-purple: #c084fc;
+      --text-dim: #64748b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+    body {
+      background: var(--bg-void);
+      color: #e2e8f0;
+      font-family: 'JetBrains Mono', 'Consolas', monospace;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .arcade-cabinet {
+      width: 100%;
+      max-width: 640px;
+      background: var(--bg-panel);
+      border: 2px solid var(--neon-cyan);
+      border-radius: 12px;
+      box-shadow: 0 0 25px rgba(0, 245, 212, 0.22);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .header-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid rgba(0, 245, 212, 0.25);
+      padding-bottom: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .brand h1 {
+      font-size: 1.3rem;
+      letter-spacing: 3px;
+      color: var(--neon-cyan);
+      text-shadow: 0 0 10px rgba(0, 245, 212, 0.6);
+    }
+
+    .badge {
+      font-size: 0.7rem;
+      color: var(--neon-green);
+      border: 1px solid var(--neon-green);
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+
+    .badge.zen {
+      color: var(--neon-purple);
+      border-color: var(--neon-purple);
+    }
+
+    .hud-stats { display: flex; gap: 18px; }
+    .stat-box { display: flex; flex-direction: column; align-items: flex-end; }
+    .stat-label { font-size: 0.68rem; color: var(--text-dim); }
+    .stat-value { font-size: 1.15rem; font-weight: 700; }
+    #scoreVal { color: var(--neon-yellow); }
+    #speedVal { color: #f472b6; }
+    #lengthVal { color: var(--neon-green); }
+
+    /* Strictly 1:1 Square Viewport */
+    .viewport-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: #04060b;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    canvas { display: block; width: 100%; height: 100%; }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(5, 7, 13, 0.9);
+      backdrop-filter: blur(4px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 16px;
+      padding: 24px;
+      z-index: 10;
+    }
+
+    .overlay.hidden { display: none; }
+
+    .overlay-title {
+      font-size: 1.8rem;
+      font-weight: 900;
+      letter-spacing: 4px;
+      color: var(--neon-cyan);
+      text-shadow: 0 0 12px rgba(0, 245, 212, 0.5);
+    }
+
+    .overlay-title.gameover {
+      color: var(--neon-red);
+      text-shadow: 0 0 14px rgba(255, 42, 109, 0.6);
+    }
+
+    .overlay-title.victory {
+      color: var(--neon-yellow);
+      text-shadow: 0 0 16px rgba(254, 228, 64, 0.7);
+    }
+
+    /* Settings Page Grid */
+    .settings-panel {
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      text-align: left;
+      background: rgba(11, 15, 29, 0.95);
+      border: 1px solid rgba(0, 245, 212, 0.35);
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .setting-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .setting-label {
+      font-size: 0.72rem;
+      letter-spacing: 1.5px;
+      color: var(--neon-cyan);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .setting-desc {
+      font-size: 0.68rem;
+      color: var(--text-dim);
+      letter-spacing: 0;
+    }
+
+    .option-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .option-row.two-col {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .opt-btn {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(100, 116, 139, 0.45);
+      color: #cbd5e1;
+      padding: 8px 6px;
+      border-radius: 5px;
+      font-family: inherit;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .opt-btn:hover {
+      border-color: var(--neon-cyan);
+      color: var(--neon-cyan);
+    }
+
+    .opt-btn.selected {
+      background: rgba(0, 245, 212, 0.16);
+      border-color: var(--neon-cyan);
+      color: var(--neon-cyan);
+      box-shadow: 0 0 10px rgba(0, 245, 212, 0.25);
+    }
+
+    .opt-btn.selected[data-value="zen"] {
+      background: rgba(192, 132, 252, 0.18);
+      border-color: var(--neon-purple);
+      color: var(--neon-purple);
+      box-shadow: 0 0 10px rgba(192, 132, 252, 0.25);
+    }
+
+    .overlay-actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .btn-primary {
+      background: transparent;
+      color: var(--neon-green);
+      border: 2px solid var(--neon-green);
+      padding: 11px 24px;
+      font-family: inherit;
+      font-weight: 700;
+      letter-spacing: 2px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .btn-primary:disabled {
+      border-color: var(--text-dim);
+      color: var(--text-dim);
+      cursor: wait;
+    }
+
+    .btn-primary:not(:disabled):hover {
+      background: var(--neon-green);
+      color: #05070d;
+    }
+
+    .btn-secondary {
+      background: transparent;
+      color: var(--neon-cyan);
+      border: 2px solid var(--neon-cyan);
+      padding: 11px 20px;
+      font-family: inherit;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover {
+      background: var(--neon-cyan);
+      color: #05070d;
+    }
+
+    .footer-controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--text-dim);
+    }
+
+    .footer-buttons {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-small {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(100, 116, 139, 0.4);
+      color: #cbd5e1;
+      padding: 5px 12px;
+      border-radius: 5px;
+      font-family: inherit;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+
+    .btn-small:hover {
+      border-color: var(--neon-cyan);
+      color: var(--neon-cyan);
+    }
+
+    .btn-small.active {
+      border-color: var(--neon-cyan);
+      background: rgba(0, 245, 212, 0.12);
+      color: var(--neon-cyan);
+    }
+
+    kbd {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(0, 245, 212, 0.3);
+      border-radius: 4px;
+      padding: 2px 6px;
+      color: var(--neon-cyan);
+    }
+  </style>
+</head>
+<body>
+
+  <main class="arcade-cabinet">
+    <header class="header-bar">
+      <div class="brand">
+        <h1>NEON SNAKE</h1>
+        <span class="badge" id="modeBadge">CLASSIC</span>
+      </div>
+      <div class="hud-stats">
+        <div class="stat-box">
+          <span class="stat-label">SCORE</span>
+          <span class="stat-value" id="scoreVal">0001</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">SPEED</span>
+          <span class="stat-value" id="speedVal">01</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">LENGTH</span>
+          <span class="stat-value" id="lengthVal">01/400</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="viewport-wrapper" id="viewportWrapper">
+      <canvas id="gameCanvas" width="600" height="600"></canvas>
+
+      <!-- START / GAME OVER / VICTORY OVERLAY -->
+      <div class="overlay" id="mainOverlay">
+        <div class="overlay-title" id="overlayTitle">NEON SNAKE</div>
+        <p id="overlaySubtitle" style="color: #94a3b8; font-size: 0.9rem;">
+          Initializing Python WebAssembly runtime...
+        </p>
+        <div class="overlay-actions">
+          <button class="btn-primary" id="startBtn" disabled>LOADING PYTHON...</button>
+          <button class="btn-secondary" id="openSettingsFromOverlayBtn">SETTINGS</button>
+        </div>
+      </div>
+
+      <!-- SETTINGS PAGE OVERLAY -->
+      <div class="overlay hidden" id="settingsOverlay">
+        <div class="overlay-title" style="font-size: 1.45rem;">SYSTEM SETTINGS</div>
+
+        <div class="settings-panel">
+          <!-- Mode Selection -->
+          <div class="setting-group">
+            <div class="setting-label">
+              <span>GAME MODE</span>
+              <span class="setting-desc" id="modeDesc">Walls and body collisions end the run</span>
+            </div>
+            <div class="option-row two-col" id="modeOptions">
+              <button class="opt-btn selected" data-value="classic">CLASSIC</button>
+              <button class="opt-btn" data-value="zen">ZEN (IMMORTAL)</button>
+            </div>
+          </div>
+
+          <!-- Grid Size Selection (Playable Square Dimensions: 10x10, 20x20, 30x30) -->
+          <div class="setting-group">
+            <div class="setting-label">
+              <span>GRID SIZE</span>
+              <span class="setting-desc" id="gridDesc">20 × 20 Standard Square Arena</span>
+            </div>
+            <div class="option-row" id="gridOptions">
+              <button class="opt-btn" data-value="small">10 × 10</button>
+              <button class="opt-btn selected" data-value="medium">20 × 20</button>
+              <button class="opt-btn" data-value="large">30 × 30</button>
+            </div>
+          </div>
+
+          <!-- Preset Speed Selection -->
+          <div class="setting-group">
+            <div class="setting-label">
+              <span>PRESET SPEED</span>
+              <span class="setting-desc" id="speedDesc">Balanced pace (+1 speed / 10 apples)</span>
+            </div>
+            <div class="option-row" id="speedOptions">
+              <button class="opt-btn" data-value="slow">SLOW</button>
+              <button class="opt-btn selected" data-value="medium">MEDIUM</button>
+              <button class="opt-btn" data-value="fast">FAST</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay-actions">
+          <button class="btn-primary" id="applySettingsBtn">SAVE &amp; PLAY</button>
+          <button class="btn-secondary" id="closeSettingsBtn">CANCEL</button>
+        </div>
+      </div>
+    </div>
+
+    <footer class="footer-controls">
+      <span><kbd>WASD</kbd>/<kbd>Arrows</kbd>: Move • <kbd>O</kbd>: Auto-Win • <kbd>Q</kbd>: End</span>
+      <div class="footer-buttons">
+        <button class="btn-small" id="settingsFooterBtn">SETTINGS</button>
+        <button class="btn-small active" id="gridToggleBtn">GRID: ON</button>
+      </div>
+    </footer>
+  </main>
+
+  <!-- PYTHON GAME ENGINE -->
+  <script id="python-code" type="text/python">
+import random
+import json
+
+class NeonSnake:
+    """NeonSnake engine where snake starts as just the head so score always equals length."""
+
+    SPEED_PRESETS = {
+        "slow":   {"base_ms": 170, "step_ms": 14},
+        "medium": {"base_ms": 120, "step_ms": 12},
+        "fast":   {"base_ms": 75,  "step_ms": 8},
+    }
+
+    def __init__(self, width=22, height=22, mode="classic", speed_preset="medium"):
+        self.width = width
+        self.height = height
+        self.mode = mode
+        self.speed_preset = speed_preset
+        self.reset()
+
+    def configure(self, width, height, mode, speed_preset):
+        self.width = width
+        self.height = height
+        self.mode = mode
+        self.speed_preset = speed_preset
+        self.reset()
+
+    def reset(self):
+        middle_x = self.width // 2
+        middle_y = self.height // 2
+        # Start with only the head (length 1) so score == len(self.snake)
+        self.snake = [(middle_x, middle_y)]
+        self.direction = (1, 0)
+        self.next_direction = self.direction
+        self.score = 1
+        self.won = False
+        self.food = self.place_food()
+        self.running = True
+
+    def get_total_squares(self):
+        return (self.width - 2) * (self.height - 2)
+
+    def place_food(self):
+        if len(self.snake) >= self.get_total_squares():
+            return None
+
+        while True:
+            position = (
+                random.randrange(1, self.width - 1),
+                random.randrange(1, self.height - 1)
+            )
+            if position not in self.snake:
+                return position
+
+    def set_direction(self, action):
+        if action == 'QUIT':
+            self.running = False
+            return
+
+        if action == 'AUTO_WIN':
+            self.auto_win()
+            return
+
+        directions = {
+            'UP': (0, -1),
+            'DOWN': (0, 1),
+            'LEFT': (-1, 0),
+            'RIGHT': (1, 0)
+        }
+        new_direction = directions.get(action)
+        if new_direction:
+            # Allow any direction when length is 1; otherwise prevent 180-degree reversal
+            if len(self.snake) == 1 or (new_direction[0] * -1, new_direction[1] * -1) != self.direction:
+                self.next_direction = new_direction
+
+    def auto_win(self):
+        """Fill all playable squares in a continuous path and trigger victory."""
+        if not self.running:
+            return
+
+        full_snake = []
+        for y in range(1, self.height - 1):
+            row_xs = range(1, self.width - 1) if (y % 2 == 1) else range(self.width - 2, 0, -1)
+            for x in row_xs:
+                full_snake.append((x, y))
+
+        full_snake.reverse()
+        self.snake = full_snake
+        self.score = len(self.snake)
+        self.food = None
+        self.won = True
+        self.running = False
+
+    def update(self):
+        if not self.running:
+            return
+
+        self.direction = self.next_direction
+        head_x, head_y = self.snake[0]
+        dx, dy = self.direction
+        next_x = head_x + dx
+        next_y = head_y + dy
+
+        if self.mode == "zen":
+            if next_x <= 0:
+                next_x = self.width - 2
+            elif next_x >= self.width - 1:
+                next_x = 1
+
+            if next_y <= 0:
+                next_y = self.height - 2
+            elif next_y >= self.height - 1:
+                next_y = 1
+
+            new_head = (next_x, next_y)
+        else:
+            new_head = (next_x, next_y)
+            if (new_head[0] <= 0 or new_head[0] >= self.width - 1 or
+                    new_head[1] <= 0 or new_head[1] >= self.height - 1 or
+                    new_head in self.snake):
+                self.running = False
+                return
+
+        self.snake.insert(0, new_head)
+        if self.food and new_head == self.food:
+            self.score = len(self.snake)
+            if len(self.snake) >= self.get_total_squares():
+                self.food = None
+                self.won = True
+                self.running = False
+                return
+            self.food = self.place_food()
+        else:
+            self.snake.pop()
+
+    def get_speed_level(self):
+        # Increases by 1 for every 10 apples eaten (score starts at 1)
+        apples_eaten = self.score - 1
+        return 1 + (apples_eaten // 10)
+
+    def get_delay_ms(self):
+        preset = self.SPEED_PRESETS.get(self.speed_preset, self.SPEED_PRESETS["medium"])
+        speed_level = self.get_speed_level()
+        return max(30, preset["base_ms"] - (speed_level - 1) * preset["step_ms"])
+
+    def get_state_json(self):
+        return json.dumps({
+            "width": self.width,
+            "height": self.height,
+            "total_squares": self.get_total_squares(),
+            "mode": self.mode,
+            "speed_preset": self.speed_preset,
+            "snake": self.snake,
+            "food": self.food,
+            "score": self.score,
+            "speed_level": self.get_speed_level(),
+            "running": self.running,
+            "won": self.won,
+            "delay_ms": self.get_delay_ms()
+        })
+
+game = NeonSnake()
+  </script>
+
+  <!-- HTML5 CANVAS RENDERER & SETTINGS CONTROLLER -->
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const mainOverlay = document.getElementById('mainOverlay');
+    const settingsOverlay = document.getElementById('settingsOverlay');
+    const overlayTitle = document.getElementById('overlayTitle');
+    const overlaySubtitle = document.getElementById('overlaySubtitle');
+
+    const startBtn = document.getElementById('startBtn');
+    const openSettingsFromOverlayBtn = document.getElementById('openSettingsFromOverlayBtn');
+    const settingsFooterBtn = document.getElementById('settingsFooterBtn');
+    const applySettingsBtn = document.getElementById('applySettingsBtn');
+    const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+    const gridToggleBtn = document.getElementById('gridToggleBtn');
+
+    const scoreVal = document.getElementById('scoreVal');
+    const speedVal = document.getElementById('speedVal');
+    const lengthVal = document.getElementById('lengthVal');
+    const modeBadge = document.getElementById('modeBadge');
+
+    const GRID_PRESETS = {
+      small:  { playable: 10, total: 12, desc: "10 × 10 Compact Square Arena" },
+      medium: { playable: 20, total: 22, desc: "20 × 20 Standard Square Arena" },
+      large:  { playable: 30, total: 32, desc: "30 × 30 Extended Square Arena" }
+    };
+
+    const MODE_DESCRIPTIONS = {
+      classic: "Walls and body collisions end the run",
+      zen: "Immortal mode: wrap through walls & pass through self"
+    };
+
+    const SPEED_DESCRIPTIONS = {
+      slow: "Relaxed pace (+1 speed / 10 apples)",
+      medium: "Balanced pace (+1 speed / 10 apples)",
+      fast: "High-reflex pace (+1 speed / 10 apples)"
+    };
+
+    let activeSettings = { mode: 'classic', grid: 'medium', speed: 'medium' };
+    let draftSettings = { ...activeSettings };
+
+    let pyodide = null;
+    let isStarted = false;
+    let isPausedForSettings = false;
+    let showGrid = true;
+    let lastTick = 0;
+
+    async function initPythonEngine() {
+      pyodide = await loadPyodide();
+      const pythonSource = document.getElementById('python-code').textContent;
+      await pyodide.runPythonAsync(pythonSource);
+
+      overlaySubtitle.textContent = "Python runtime ready. Press Start or configure Settings.";
+      startBtn.textContent = "START GAME";
+      startBtn.disabled = false;
+
+      applyConfigurationToPython(activeSettings);
+      renderFromPythonState();
+      requestAnimationFrame(loop);
+    }
+
+    function applyConfigurationToPython(cfg) {
+      const preset = GRID_PRESETS[cfg.grid];
+      const cellPx = Math.floor(640 / preset.total);
+      const canvasSize = cellPx * preset.total;
+      canvas.width = canvasSize;
+      canvas.height = canvasSize;
+
+      modeBadge.textContent = cfg.mode.toUpperCase();
+      modeBadge.classList.toggle('zen', cfg.mode === 'zen');
+
+      pyodide.runPython(
+        `game.configure(${preset.total}, ${preset.total}, "${cfg.mode}", "${cfg.speed}")`
+      );
+    }
+
+    function getPyState() {
+      return JSON.parse(pyodide.runPython("game.get_state_json()"));
+    }
+
+    function startGame() {
+      if (!pyodide) return;
+      pyodide.runPython("game.reset()");
+      isStarted = true;
+      isPausedForSettings = false;
+      lastTick = performance.now();
+      mainOverlay.classList.add('hidden');
+      settingsOverlay.classList.add('hidden');
+      renderFromPythonState();
+    }
+
+    // --- Settings UI Wiring ---
+    function syncSettingsModalUI() {
+      document.querySelectorAll('#modeOptions .opt-btn').forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.value === draftSettings.mode);
+      });
+      document.querySelectorAll('#gridOptions .opt-btn').forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.value === draftSettings.grid);
+      });
+      document.querySelectorAll('#speedOptions .opt-btn').forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.value === draftSettings.speed);
+      });
+
+      document.getElementById('modeDesc').textContent = MODE_DESCRIPTIONS[draftSettings.mode];
+      document.getElementById('gridDesc').textContent = GRID_PRESETS[draftSettings.grid].desc;
+      document.getElementById('speedDesc').textContent = SPEED_DESCRIPTIONS[draftSettings.speed];
+    }
+
+    function openSettingsPage() {
+      if (!pyodide) return;
+      if (isStarted) {
+        isStarted = false;
+        isPausedForSettings = true;
+      }
+      draftSettings = { ...activeSettings };
+      syncSettingsModalUI();
+      mainOverlay.classList.add('hidden');
+      settingsOverlay.classList.remove('hidden');
+    }
+
+    function closeSettingsPage() {
+      settingsOverlay.classList.add('hidden');
+      if (isPausedForSettings) {
+        isPausedForSettings = false;
+        isStarted = true;
+        lastTick = performance.now();
+      } else {
+        mainOverlay.classList.remove('hidden');
+      }
+    }
+
+    function saveAndApplySettings() {
+      activeSettings = { ...draftSettings };
+      applyConfigurationToPython(activeSettings);
+      startGame();
+    }
+
+    document.querySelectorAll('#modeOptions .opt-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        draftSettings.mode = btn.dataset.value;
+        syncSettingsModalUI();
+      });
+    });
+
+    document.querySelectorAll('#gridOptions .opt-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        draftSettings.grid = btn.dataset.value;
+        syncSettingsModalUI();
+      });
+    });
+
+    document.querySelectorAll('#speedOptions .opt-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        draftSettings.speed = btn.dataset.value;
+        syncSettingsModalUI();
+      });
+    });
+
+    openSettingsFromOverlayBtn.addEventListener('click', openSettingsPage);
+    settingsFooterBtn.addEventListener('click', openSettingsPage);
+    closeSettingsBtn.addEventListener('click', closeSettingsPage);
+    applySettingsBtn.addEventListener('click', saveAndApplySettings);
+
+    // --- Canvas Rendering ---
+    function renderFromPythonState() {
+      const state = getPyState();
+      const cs = canvas.width / state.width;
+      const isZen = state.mode === 'zen';
+
+      scoreVal.textContent = String(state.score).padStart(4, '0');
+      speedVal.textContent = String(state.speed_level).padStart(2, '0');
+      lengthVal.textContent = `${String(state.snake.length).padStart(2, '0')}/${state.total_squares}`;
+
+      // Background
+      ctx.fillStyle = '#04060b';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Tactical Square Grid Lines strictly inside the border
+      if (showGrid) {
+        ctx.save();
+        ctx.strokeStyle = isZen
+          ? 'rgba(192, 132, 252, 0.12)'
+          : 'rgba(0, 245, 212, 0.1)';
+        ctx.lineWidth = 1;
+
+        for (let x = 2; x < state.width - 1; x++) {
+          ctx.beginPath();
+          ctx.moveTo(x * cs, cs);
+          ctx.lineTo(x * cs, canvas.height - cs);
+          ctx.stroke();
+        }
+
+        for (let y = 2; y < state.height - 1; y++) {
+          ctx.beginPath();
+          ctx.moveTo(cs, y * cs);
+          ctx.lineTo(canvas.width - cs, y * cs);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Neon Wall Border
+      ctx.save();
+      const borderColor = state.won ? '#fee440' : (isZen ? '#c084fc' : '#00f5d4');
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 3;
+      ctx.shadowColor = borderColor;
+      ctx.shadowBlur = 14;
+      if (isZen && !state.won) {
+        ctx.setLineDash([10, 8]);
+      }
+      ctx.strokeRect(cs, cs, canvas.width - cs * 2, canvas.height - cs * 2);
+      ctx.restore();
+
+      // Food
+      if (state.food) {
+        const [fx, fy] = state.food;
+        ctx.save();
+        ctx.fillStyle = '#ff2a6d';
+        ctx.shadowColor = '#ff2a6d';
+        ctx.shadowBlur = 15;
+        ctx.beginPath();
+        ctx.arc((fx + 0.5) * cs, (fy + 0.5) * cs, cs * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Snake Body (Neon Green) & Head (Electric Gold / Yellow)
+      for (let idx = state.snake.length - 1; idx >= 0; idx--) {
+        const [sx, sy] = state.snake[idx];
+        const cx = (sx + 0.5) * cs;
+        const cy = (sy + 0.5) * cs;
+
+        ctx.save();
+        if (idx === 0) {
+          ctx.fillStyle = '#fee440';
+          ctx.shadowColor = '#fee440';
+          ctx.shadowBlur = 20;
+
+          const r = cs * 0.44;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - r);
+          ctx.lineTo(cx + r, cy);
+          ctx.lineTo(cx, cy + r);
+          ctx.lineTo(cx - r, cy);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(cx, cy, cs * 0.12, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#39ff14';
+          ctx.shadowColor = '#39ff14';
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(cx, cy, cs * 0.34, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Check Victory / Game Over / Quit from Python state
+      if (isStarted && !state.running) {
+        isStarted = false;
+        overlayTitle.classList.remove('gameover', 'victory');
+
+        if (state.won) {
+          overlayTitle.textContent = "ARENA CLEARED!";
+          overlayTitle.classList.add('victory');
+          overlaySubtitle.textContent = `100% Grid Filled (${state.total_squares}/${state.total_squares}) • Final Score: ${state.score}`;
+        } else if (isZen) {
+          overlayTitle.textContent = "ZEN SESSION ENDED";
+          overlaySubtitle.textContent = `Final Score: ${state.score} • Speed Level: ${state.speed_level}`;
+        } else {
+          overlayTitle.textContent = "GAME OVER";
+          overlayTitle.classList.add('gameover');
+          overlaySubtitle.textContent = `Final Score: ${state.score} • Speed Level: ${state.speed_level}`;
+        }
+
+        startBtn.textContent = "PLAY AGAIN";
+        mainOverlay.classList.remove('hidden');
+      }
+    }
+
+    function loop(timestamp) {
+      if (isStarted && pyodide) {
+        const state = getPyState();
+        if (state.running && timestamp - lastTick >= state.delay_ms) {
+          pyodide.runPython("game.update()");
+          lastTick = timestamp;
+          renderFromPythonState();
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (!pyodide) return;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+        e.preventDefault();
+      }
+
+      if (!settingsOverlay.classList.contains('hidden')) {
+        if (e.key === 'Escape') closeSettingsPage();
+        return;
+      }
+
+      if (!isStarted && !startBtn.disabled) {
+        startGame();
+        return;
+      }
+
+      const keyMap = {
+        ArrowUp: 'UP', w: 'UP', W: 'UP',
+        ArrowDown: 'DOWN', s: 'DOWN', S: 'DOWN',
+        ArrowLeft: 'LEFT', a: 'LEFT', A: 'LEFT',
+        ArrowRight: 'RIGHT', d: 'RIGHT', D: 'RIGHT',
+        o: 'AUTO_WIN', O: 'AUTO_WIN',
+        q: 'QUIT', Q: 'QUIT'
+      };
+
+      const action = keyMap[e.key];
+      if (action && isStarted) {
+        pyodide.runPython(`game.set_direction("${action}")`);
+        if (action === 'QUIT' || action === 'AUTO_WIN') {
+          renderFromPythonState();
+        }
+      }
+    });
+
+    gridToggleBtn.addEventListener('click', () => {
+      showGrid = !showGrid;
+      gridToggleBtn.textContent = `GRID: ${showGrid ? 'ON' : 'OFF'}`;
+      gridToggleBtn.classList.toggle('active', showGrid);
+      if (pyodide) renderFromPythonState();
+    });
+
+    startBtn.addEventListener('click', startGame);
+    initPythonEngine();
+  </script>
+</body>
+</html>
